@@ -1,4 +1,5 @@
 import { ThemeProvider } from "@/components/theme-provider";
+import { FirebaseAuthProvider } from "@/components/firebase-auth-provider";
 import "./globals.css";
 import "./public.css";
 import "./theme.css";
@@ -15,7 +16,7 @@ export default function RootLayout({ children }) {
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
-          {children}
+          <FirebaseAuthProvider>{children}</FirebaseAuthProvider>
         </ThemeProvider>
       </body>
     </html>

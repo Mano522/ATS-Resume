@@ -25,6 +25,7 @@ import {
   Heart,
   Lightbulb,
   LockKeyhole,
+  LogOut,
   MessageCircle,
   MoreHorizontal,
   PanelsTopLeft,
@@ -41,6 +42,7 @@ import {
   X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { jsPDF } from "jspdf";
 import { useTheme } from "next-themes";
@@ -67,6 +69,7 @@ import { RoadmapPath } from "@/components/roadmap-path";
 import { ScoreGauge } from "@/components/score-gauge";
 import { SkillChip } from "@/components/skill-chip";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useFirebaseAuth } from "@/components/firebase-auth-provider";
 import {
   Dialog,
   DialogClose,
@@ -185,7 +188,20 @@ function getCardColor(index) {
   return ["mint", "lilac", "peach"][index % 3];
 }
 
+function getUserInitials(name) {
+  return (name || "Account")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 export function ResumeLensApp() {
+  const router = useRouter();
+  const { user, loading: authLoading, signOut } = useFirebaseAuth();
+  const historyStorageKey = `${HISTORY_STORAGE_KEY}_${user?.uid ?? "anonymous"}`;
+  const [authActionError, setAuthActionError] = useState("");
   const [view, setView] = useState("Dashboard");
   const [tab, setTab] = useState("Overview");
   const [dashboard, setDashboard] = useState(demoDashboard);
@@ -229,6 +245,11 @@ export function ResumeLensApp() {
   ]);
 
   useEffect(() => {
+    if (!authLoading && !user) router.replace("/auth?mode=login");
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    if (!user) return undefined;
     let active = true;
     getDashboardData()
       .then((data) => {
@@ -264,7 +285,7 @@ export function ResumeLensApp() {
     Promise.resolve().then(() => {
       if (!active || typeof window === "undefined") return;
       try {
-        const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+        const raw = window.localStorage.getItem(historyStorageKey);
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -306,7 +327,7 @@ export function ResumeLensApp() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [historyStorageKey, user]);
 
   useEffect(
     () => () => {
@@ -377,10 +398,10 @@ export function ResumeLensApp() {
 
     if (typeof window !== "undefined") {
       try {
-        const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+        const raw = window.localStorage.getItem(historyStorageKey);
         const existing = raw ? JSON.parse(raw) : [];
         const updated = [result, ...(Array.isArray(existing) ? existing : [])].slice(0, 6);
-        window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated));
+        window.localStorage.setItem(historyStorageKey, JSON.stringify(updated));
       } catch {
         // Ignore quota errors
       }
@@ -635,6 +656,34 @@ export function ResumeLensApp() {
     }
   }
 
+  async function handleSignOut() {
+    setAuthActionError("");
+    try {
+      await signOut();
+      router.replace("/auth?mode=login");
+    } catch (error) {
+      setAuthActionError(
+        error instanceof Error ? error.message : "Unable to sign out. Please try again.",
+      );
+    }
+  }
+
+  if (authLoading || !user) {
+    return (
+      <main className="auth-page">
+        <div className="auth-loading">
+          <span className="brand-mark">
+            <span />
+            <span />
+            <span />
+          </span>
+          <p>Checking your account…</p>
+        </div>
+      </main>
+    );
+  }
+
+  const displayName = user.displayName || user.email?.split("@")[0] || "Account";
   const viewTitle = view === "Analysis" ? "Resume analysis" : view;
   const qwenReady = health?.connected && health?.modelAvailable;
 
@@ -659,14 +708,10 @@ export function ResumeLensApp() {
         </button>
 
         <div className="sidebar-profile">
-          <div className="avatar avatar--large">RL</div>
+          <div className="avatar avatar--large">{getUserInitials(displayName)}</div>
           <div className="sidebar-profile__copy">
-            <strong>
-              {analysis.candidateName && analysis.candidateName.toLowerCase() !== "string"
-                ? analysis.candidateName
-                : "ResumeLens"}
-            </strong>
-            <span>{qwenReady ? "Qwen2.5-VL active" : "Local workspace"}</span>
+            <strong>{displayName}</strong>
+            <span>{user.email}</span>
           </div>
           <button
             className="icon-button sidebar-profile__menu"
@@ -778,10 +823,25 @@ export function ResumeLensApp() {
               aria-label="Open profile"
               onClick={() => viewChange("Profile")}
             >
-              RL
+              {getUserInitials(displayName)}
+            </button>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={handleSignOut}
+            >
+              <LogOut size={17} />
             </button>
           </div>
         </header>
+
+        {authActionError && (
+          <p className="auth-session-error" role="alert">
+            {authActionError}
+          </p>
+        )}
 
         <div className="page-content">
           <AnimatePresence mode="wait">

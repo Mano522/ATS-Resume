@@ -5,6 +5,7 @@ import {
   formatRoleCategory,
   getRoleProfile,
 } from "@/lib/role-fit";
+import { requireFirebaseUser } from "@/lib/firebase-admin";
 
 type SampleEntry = {
   id: string;
@@ -16,6 +17,9 @@ type SampleEntry = {
 const sampleStore = datasetSamples as Record<string, SampleEntry[]>;
 
 export async function GET(request: Request) {
+  const user = await requireFirebaseUser(request);
+  if (user instanceof Response) return user;
+
   await connection();
   const url = new URL(request.url);
   const category = url.searchParams.get("category")?.toUpperCase();

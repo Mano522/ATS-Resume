@@ -13,6 +13,7 @@ import {
   getRoleProfile,
 } from "@/lib/role-fit";
 import type { AnalysisResult, ResumeIssue } from "@/lib/api";
+import { requireFirebaseUser } from "@/lib/firebase-admin";
 
 const MAX_TEXT_LENGTH = 120_000;
 
@@ -53,6 +54,9 @@ function mergeUniqueSkills(primary: string[], secondary: string[], limit: number
 }
 
 export async function POST(request: Request) {
+  const user = await requireFirebaseUser(request);
+  if (user instanceof Response) return user;
+
   let body: unknown;
   try {
     body = await request.json();

@@ -1,6 +1,10 @@
 import { generateCoverLetterWithQwen, QWEN_MODEL } from "@/lib/qwen";
+import { requireFirebaseUser } from "@/lib/firebase-admin";
 
 export async function POST(request: Request) {
+  const user = await requireFirebaseUser(request);
+  if (user instanceof Response) return user;
+
   let body: unknown;
   try {
     body = await request.json();

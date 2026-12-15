@@ -2,12 +2,36 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Heart, LockKeyhole, Sparkles } from "lucide-react";
+import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  updateProfile,
+} from "firebase/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useFirebaseAuth } from "@/components/firebase-auth-provider";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase-client";
+
+function getFirebaseErrorMessage(error) {
+  const messages = {
+    "auth/email-already-in-use": "An account already exists for this email. Sign in instead.",
+    "auth/invalid-credential": "Email or password is incorrect.",
+    "auth/invalid-login-credentials": "Email or password is incorrect.",
+    "auth/invalid-email": "Enter a valid email address.",
+    "auth/network-request-failed": "Network error. Check your connection and try again.",
+    "auth/too-many-requests": "Too many attempts. Wait a little and try again.",
+    "auth/user-not-found": "Email or password is incorrect.",
+    "auth/weak-password": "Choose a stronger password.",
+    "auth/wrong-password": "Email or password is incorrect.",
+  };
+  return messages[error?.code] ?? error?.message ?? "Firebase authentication failed.";
+}
 
 export function AuthForm({ initialMode }) {
   const router = useRouter();
+  const { user, authError: authStateError } = useFirebaseAuth();
   const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -15,8 +39,14 @@ export function AuthForm({ initialMode }) {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function submit(event) {
+  useEffect(() => {
+    if (user) router.replace("/");
+  }, [router, user]);
+
+  async function submit(event) {
     event.preventDefault();
     const nextErrors = {};
     if (mode === "register" && name.trim().length < 2) {
@@ -31,22 +61,31 @@ export function AuthForm({ initialMode }) {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    if (mode === "forgot") {
-      setMessage("If there’s an account for that email, a reset link is on its way.");
-      return;
+    setSubmitting(true);
+    setMessage("");
+    setAuthError("");
+    try {
+      const auth = getFirebaseAuth();
+      if (mode === "forgot") {
+        await sendPasswordResetEmail(auth, email.trim());
+        setMessage("If there’s an account for that email, a reset link is on its way.");
+      } else if (mode === "register") {
+        const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await updateProfile(credential.user, { displayName: name.trim() });
+        router.replace("/");
+      } else {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+        router.replace("/");
+      }
+    } catch (error) {
+      if (mode === "forgot" && error?.code === "auth/user-not-found") {
+        setMessage("If there’s an account for that email, a reset link is on its way.");
+      } else {
+        setAuthError(getFirebaseErrorMessage(error));
+      }
+    } finally {
+      setSubmitting(false);
     }
-
-    if (typeof window !== "undefined") {
-      const displayName =
-        mode === "register" && name.trim()
-          ? name.trim()
-          : email.split("@")[0].replace(/[._-]+/g, " ");
-      window.localStorage.setItem(
-        "resumelens_profile_v1",
-        JSON.stringify({ name: displayName, email }),
-      );
-    }
-    router.push("/");
   }
 
   const heading =
@@ -144,6 +183,7 @@ export function AuthForm({ initialMode }) {
                   setMode("register");
                   setErrors({});
                   setMessage("");
+                  setAuthError("");
                 }}
               >
                 Create account
@@ -157,6 +197,7 @@ export function AuthForm({ initialMode }) {
                   setMode("login");
                   setErrors({});
                   setMessage("");
+                  setAuthError("");
                 }}
               >
                 Sign in
@@ -239,6 +280,7 @@ export function AuthForm({ initialMode }) {
                   setMode("forgot");
                   setErrors({});
                   setMessage("");
+                  setAuthError("");
                 }}
               >
                 Forgot password?
@@ -251,13 +293,31 @@ export function AuthForm({ initialMode }) {
               </p>
             )}
 
-            <button className="button button--primary auth-submit" type="submit">
-              {mode === "register"
+            {(authError || authStateError) && (
+              <p className="auth-error" role="alert">
+                {authError || authStateError}
+              </p>
+            )}
+
+            {!isFirebaseConfigured() && (
+              <p className="auth-error" role="alert">
+                Firebase is not configured. Follow the Firebase setup steps in README.md.
+              </p>
+            )}
+
+            <button
+              className="button button--primary auth-submit"
+              type="submit"
+              disabled={submitting || !isFirebaseConfigured()}
+            >
+              {submitting
+                ? "Please wait…"
+                : mode === "register"
                 ? "Create my account"
                 : mode === "login"
                   ? "Sign in"
                   : "Send reset link"}
-              <ArrowRight size={16} />
+              {!submitting && <ArrowRight size={16} />}
             </button>
           </form>
 
@@ -268,6 +328,7 @@ export function AuthForm({ initialMode }) {
               onClick={() => {
                 setMode("login");
                 setMessage("");
+                setAuthError("");
               }}
             >
               <ArrowLeft size={14} /> Back to sign in
@@ -284,7 +345,7 @@ export function AuthForm({ initialMode }) {
 
           <div className="auth-safe-note">
             <LockKeyhole size={14} />
-            <span>Your information stays local in your browser.</span>
+            <span>Firebase secures your account. Resume scans stay in this browser.</span>
           </div>
         </div>
       </section>

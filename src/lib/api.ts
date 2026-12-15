@@ -199,14 +199,24 @@ export const mockAnalysis: AnalysisResult = {
   ],
 };
 
+async function authenticatedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const { getFirebaseAuth } = await import("@/lib/firebase-client");
+  const user = getFirebaseAuth().currentUser;
+  if (!user) throw new Error("Sign in to continue.");
+
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${await user.getIdToken()}`);
+  return fetch(input, { ...init, headers });
+}
+
 export async function getDashboardData(): Promise<DashboardData> {
-  const response = await fetch("/api/dashboard", { cache: "no-store" });
+  const response = await authenticatedFetch("/api/dashboard", { cache: "no-store" });
   if (!response.ok) throw new Error("Unable to load dashboard data.");
   return response.json() as Promise<DashboardData>;
 }
 
 export async function getHealthStatus(): Promise<HealthStatus> {
-  const response = await fetch("/api/health", { cache: "no-store" });
+  const response = await authenticatedFetch("/api/health", { cache: "no-store" });
   if (!response.ok) throw new Error("Unable to check Qwen service health.");
   return response.json() as Promise<HealthStatus>;
 }
@@ -216,7 +226,7 @@ export async function getDatasetSamples(category?: string): Promise<{
   samples: DatasetSampleItem[];
 }> {
   const query = category && category !== "AUTO" ? `?category=${encodeURIComponent(category)}` : "";
-  const response = await fetch(`/api/dataset${query}`, { cache: "no-store" });
+  const response = await authenticatedFetch(`/api/dataset${query}`, { cache: "no-store" });
   if (!response.ok) throw new Error("Unable to load dataset catalog.");
   return response.json();
 }
@@ -227,7 +237,7 @@ export async function loadDatasetSampleResume(sampleId: string, category: string
   fileName: string;
   resumeText: string;
 }> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `/api/dataset?sampleId=${encodeURIComponent(sampleId)}&category=${encodeURIComponent(category)}`,
     { cache: "no-store" },
   );
@@ -327,7 +337,7 @@ export async function analyzeResume(
   }
 
   onStage?.(1);
-  const response = await fetch("/api/analyze", {
+  const response = await authenticatedFetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -354,7 +364,7 @@ export async function analyzeResumeText(params: {
   fileName?: string;
   extractionMethod?: "text" | "dataset-sample";
 }): Promise<AnalysisResult> {
-  const response = await fetch("/api/analyze", {
+  const response = await authenticatedFetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -376,7 +386,7 @@ export async function sendChatMessage(params: {
   resumeText?: string;
   contextSummary?: string;
 }): Promise<{ reply: string; model: string }> {
-  const response = await fetch("/api/chat", {
+  const response = await authenticatedFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -394,7 +404,7 @@ export async function generateCoverLetter(params: {
   role: string;
   jobDescription?: string;
 }): Promise<{ coverLetter: string; model: string }> {
-  const response = await fetch("/api/cover-letter", {
+  const response = await authenticatedFetch("/api/cover-letter", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
