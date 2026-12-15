@@ -20,6 +20,12 @@ The app uses Firebase Authentication for email/password registration, sign-in, p
 
 If sign-up is blocked, confirm Email/Password is enabled, the web config and Admin credentials belong to the same Firebase project, and the current host is an authorized domain.
 
+## Netlify Secret Scanning
+
+Secret scanning remains enabled. `netlify.toml` excludes only the Ollama model name and endpoint, the Firebase project ID used for token verification, and the Firebase Web app configuration that Next.js bundles into the browser. The Firebase Web API key must be restricted to Firebase APIs. Never use these excluded variables for credentials, including credentials embedded in the Ollama URL, or add private keys or tokens to the exclusion list.
+
+Keep `.env.example` free of real values. The commented Ollama settings are optional for local development: uncomment them in `.env.local` only to override the app defaults.
+
 ## Accuracy
 
 Authentication does not have a meaningful model “accuracy” score: Firebase verifies credentials and issues signed ID tokens, while this app verifies those tokens before serving protected API routes. Resume-scoring accuracy is a separate question; the repository does not provide a labeled holdout test set or measured accuracy result, so no defensible percentage can be claimed from this change.
